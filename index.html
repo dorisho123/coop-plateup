@@ -40,16 +40,12 @@ kbd{background:#fff;border:1px solid #ddc9ba;border-radius:5px;padding:2px 6px;f
 <div class="panel" style="box-shadow:none;margin:18px 0">
 <label style="display:block;text-align:left;font-weight:900;margin-bottom:6px">Tên đầu bếp</label>
 <input id="name" maxlength="14" placeholder="Ví dụ: Bếp trưởng" value="Chef" style="width:100%">
-<label style="display:block;text-align:left;font-weight:900;margin:14px 0 6px">Địa chỉ máy chủ WebSocket</label>
-<input id="server" style="width:100%" value="ws://localhost:8080" placeholder="wss://ten-server-cua-ban">
-<p class="muted" style="font-size:12px;text-align:left">Khi triển khai online, thay bằng địa chỉ WSS của server. Cả 3 người phải dùng cùng địa chỉ.</p>
-<div class="row"><button id="create">Tạo phòng</button><div style="font-weight:900">HOẶC</div><input id="roomCode" maxlength="5" placeholder="MÃ PHÒNG"></div>
+<div class="row" style="margin-top:14px"><button id="create">Tạo phòng</button><div style="font-weight:900">HOẶC</div><input id="roomCode" maxlength="5" placeholder="MÃ PHÒNG"></div>
 <button id="join" style="width:100%;margin-top:10px;background:#79b99a;box-shadow:0 4px 0 #548e72">Tham gia phòng</button>
 <div id="lobbyMsg" class="muted" style="margin-top:12px;font-size:13px">Cần đủ 3 người để bắt đầu ca làm!</div>
 </div>
-<p class="muted" style="font-size:12px">Bản demo multiplayer: 3 người chơi online qua WebSocket. Cần chạy server đi kèm.</p>
+<p class="muted" style="font-size:12px">Ba người chơi online trong cùng một nhà hàng.</p>
 </section>
-
 <section id="game">
 <div class="topstats">
 <div class="stat"><small>Tiền chung</small><span id="money">$0</span></div>
@@ -58,39 +54,33 @@ kbd{background:#fff;border:1px solid #ddc9ba;border-radius:5px;padding:2px 6px;f
 <div class="stat"><small>Đơn đang chờ</small><span id="orderCount">0</span></div>
 </div>
 <div class="gamegrid">
-<div>
-<canvas id="world" width="900" height="600"></canvas>
-<div class="controls"><span><kbd>WASD</kbd> di chuyển · <kbd>E</kbd> tương tác</span><span id="roomLabel">Phòng: -----</span></div>
-</div>
+<div><canvas id="world" width="900" height="600"></canvas>
+<div class="controls"><span><kbd>WASD</kbd> di chuyển · <kbd>E</kbd> tương tác</span><span id="roomLabel">Phòng: -----</span></div></div>
 <aside class="side">
 <div class="panel"><h3>👩‍🍳 Đội bếp</h3><div id="players" class="players"></div></div>
 <div class="panel"><h3>🧾 Đơn hàng</h3><div id="orders" class="orders"></div></div>
 <div class="panel"><h3>📣 Nhật ký bếp</h3><div id="feed">Chờ các đầu bếp vào bếp...</div></div>
 <div class="panel"><h3>🎮 Cách chơi</h3><div style="font-size:12px;line-height:1.7">Đứng gần quầy và nhấn <b>E</b> để thao tác.<br>🥬 Quầy nguyên liệu → lấy nguyên liệu<br>🔥 Bếp → nấu món đang cầm<br>🍽️ Quầy ra món → giao món<br>🧽 Bồn rửa → dọn bát</div></div>
-</aside>
-</div>
-</section>
-</main>
-<div id="toast"></div>
+</aside></div></section></main><div id="toast"></div>
 <script>
 const $=id=>document.getElementById(id);
 let ws, room='', myId='', state=null, keys={}, lastSend=0, localPos={x:450,y:450}, toastTimer;
 const canvas=$('world'),ctx=canvas.getContext('2d');
 const colors=['#e97885','#5d9bd3','#e3aa4f'];
+const wsUrl=(location.protocol==='https:'?'wss://':'ws://')+location.host;
 function toast(s){$('toast').textContent=s;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',2200)}
 function connect(action){
- const url=$('server').value.trim(); if(!url){toast('Nhập địa chỉ server trước nhé');return}
- try{ws=new WebSocket(url)}catch(e){toast('Địa chỉ server không hợp lệ');return}
+ if(!location.host){toast('Hãy mở game từ link Render nhé.');return}
+ try{ws=new WebSocket(wsUrl)}catch(e){toast('Không thể tạo kết nối.');return}
  $('connection').textContent='● Đang kết nối...';
- ws.onopen=()=>{ws.send(JSON.stringify({type:action,name:$('name').value.trim()||'Chef',room:$('roomCode').value.trim().toUpperCase()}))};
+ ws.onopen=()=>ws.send(JSON.stringify({type:action,name:$('name').value.trim()||'Chef',room:$('roomCode').value.trim().toUpperCase()}));
  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}
   if(m.type==='joined'){room=m.room;myId=m.id;$('lobbyMsg').textContent='Đã vào phòng '+room+' · Đang chờ đồng đội...';$('roomLabel').textContent='Phòng: '+room;$('connection').textContent='● Đã kết nối';}
   if(m.type==='error'){toast(m.message);$('connection').textContent='● Có lỗi';}
   if(m.type==='state'){state=m.state;renderUI();if(state.started){$('lobby').style.display='none';$('game').style.display='block';}}
-  if(m.type==='notice')toast(m.message);
  };
  ws.onclose=()=>{$('connection').textContent='● Mất kết nối';toast('Mất kết nối với máy chủ')};
- ws.onerror=()=>{$('connection').textContent='● Không kết nối được';toast('Không kết nối được. Kiểm tra server và địa chỉ.')}
+ ws.onerror=()=>{$('connection').textContent='● Không kết nối được';toast('Không kết nối được. Thử tải lại trang nhé.')};
 }
 $('create').onclick=()=>connect('create');
 $('join').onclick=()=>{if(!$('roomCode').value.trim()){toast('Nhập mã phòng nhé');return}connect('join')};
@@ -99,9 +89,8 @@ window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 function send(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))}
 function interact(){send({type:'interact'})}
 function loop(){if(state&&state.started){let dx=(keys.d?1:0)-(keys.a?1:0),dy=(keys.s?1:0)-(keys.w?1:0);if(dx||dy){let l=Math.hypot(dx,dy);dx/=l;dy/=l;localPos.x=Math.max(60,Math.min(840,localPos.x+dx*3.4));localPos.y=Math.max(70,Math.min(550,localPos.y+dy*3.4));}
- let now=Date.now();if(now-lastSend>45){send({type:'move',x:localPos.x,y:localPos.y});lastSend=now;}
- draw();
- }requestAnimationFrame(loop)}
+ let now=Date.now();if(now-lastSend>45){send({type:'move',x:localPos.x,y:localPos.y});lastSend=now;}draw();}
+ requestAnimationFrame(loop)}
 function renderUI(){if(!state)return;
  $('money').textContent='$'+state.money;$('day').textContent=state.day;$('timer').textContent=state.timeLeft+'s';$('orderCount').textContent=state.orders.length;
  $('players').innerHTML=state.players.map((p,i)=>`<div class="player"><span class="dot" style="background:${colors[i%3]}"></span>${esc(p.name)} ${p.id===myId?'(Bạn)':''}<br><span style="font-weight:500;color:#987e73">Đang cầm: ${p.holding||'Trống'}</span></div>`).join('');
@@ -110,21 +99,15 @@ function renderUI(){if(!state)return;
  const me=state.players.find(p=>p.id===myId);if(me){localPos.x=me.x;localPos.y=me.y;}
 }
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-const stations=[{x:180,y:180,label:'🥬 NGUYÊN LIỆU',type:'prep'},{x:450,y:155,label:'🔥 BẾP',type:'cook'},{x:720,y:180,label:'🍽️ RA MÓN',type:'serve'},{x:720,y:430,label:'🧽 RỬA BÁT',type:'wash'}];
+const stations=[{x:180,y:180,label:'🥬 NGUYÊN LIỆU'},{x:450,y:155,label:'🔥 BẾP'},{x:720,y:180,label:'🍽️ RA MÓN'},{x:720,y:430,label:'🧽 RỬA BÁT'}];
 function iso(x,y){return {x:450+(x-450)*.88-(y-300)*.38,y:300+(x-450)*.23+(y-300)*.72}}
-function draw(){
- ctx.clearRect(0,0,900,600);
- // floor tiles
+function draw(){ctx.clearRect(0,0,900,600);
  for(let y=0;y<8;y++)for(let x=0;x<11;x++){let p=iso(60+x*78,55+y*72);ctx.beginPath();ctx.moveTo(p.x,p.y-28);ctx.lineTo(p.x+34,p.y);ctx.lineTo(p.x,p.y+28);ctx.lineTo(p.x-34,p.y);ctx.closePath();ctx.fillStyle=(x+y)%2?'#dcebd8':'#e9f0dc';ctx.fill();ctx.strokeStyle='#c5d9c5';ctx.stroke();}
- // counter border
  ctx.fillStyle='#b57b59';ctx.fillRect(95,85,710,18);ctx.fillRect(95,85,18,420);ctx.fillRect(787,85,18,420);
  stations.forEach(s=>{let p=iso(s.x,s.y);ctx.fillStyle='#9d725c';ctx.fillRect(p.x-48,p.y-18,96,35);ctx.fillStyle='#f8dfc5';ctx.fillRect(p.x-44,p.y-28,88,22);ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.fillStyle='#5b433a';ctx.fillText(s.label,p.x,p.y-12);});
- if(state){
-  state.orders.forEach((o,i)=>{let p=iso(290+i*60,75);ctx.fillStyle='#fff8e9';ctx.beginPath();ctx.roundRect(p.x-28,p.y-17,56,30,8);ctx.fill();ctx.fillStyle='#493b38';ctx.font='12px system-ui';ctx.fillText('🍔 '+o.wait,p.x,p.y+3)});
-  state.players.forEach((pl,i)=>{let p=iso(pl.x,pl.y);ctx.fillStyle='rgba(50,40,30,.15)';ctx.beginPath();ctx.ellipse(p.x,p.y+15,15,6,0,0,Math.PI*2);ctx.fill();ctx.fillStyle=colors[i%3];ctx.beginPath();ctx.arc(p.x,p.y,15,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(p.x,p.y-5,6,0,Math.PI*2);ctx.fill();ctx.fillStyle='#493b38';ctx.font='bold 11px system-ui';ctx.fillText(pl.name.slice(0,10),p.x,p.y-24);if(pl.holding){ctx.font='18px system-ui';ctx.fillText('🍔',p.x+18,p.y-12)}});
- }
+ if(state){state.orders.forEach((o,i)=>{let p=iso(290+i*60,75);ctx.fillStyle='#fff8e9';ctx.beginPath();ctx.roundRect(p.x-28,p.y-17,56,30,8);ctx.fill();ctx.fillStyle='#493b38';ctx.font='12px system-ui';ctx.fillText('🍔 '+o.wait,p.x,p.y+3)});
+ state.players.forEach((pl,i)=>{let p=iso(pl.x,pl.y);ctx.fillStyle='rgba(50,40,30,.15)';ctx.beginPath();ctx.ellipse(p.x,p.y+15,15,6,0,0,Math.PI*2);ctx.fill();ctx.fillStyle=colors[i%3];ctx.beginPath();ctx.arc(p.x,p.y,15,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(p.x,p.y-5,6,0,Math.PI*2);ctx.fill();ctx.fillStyle='#493b38';ctx.font='bold 11px system-ui';ctx.fillText(pl.name.slice(0,10),p.x,p.y-24);if(pl.holding){ctx.font='18px system-ui';ctx.fillText('🍔',p.x+18,p.y-12)}});}
  ctx.textAlign='left';ctx.font='bold 15px system-ui';ctx.fillStyle='#54745c';ctx.fillText('KITCHEN FLOOR',25,30);
 }
 requestAnimationFrame(loop);
-</script>
-</body></html>
+</script></body></html>
